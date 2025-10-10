@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Jobly API</title>
+</head>
+<body>
+    <h1>Test Resume Optimization</h1>
+    <button onclick="testAPI()">Test API</button>
+    <div id="result" style="margin-top: 20px; white-space: pre-wrap;"></div>
+
+    <script>
+        async function testAPI() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.textContent = 'Testing...';
+            
+            try {
+                const response = await fetch('http://localhost:5001/api/optimizeResume', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        uid: 'test-user-' + Date.now(),
+                        resume: `John Doe
+Software Engineer
+5 years experience in JavaScript and Node.js
+
+EXPERIENCE:
+- Senior Developer at Tech Corp (2020-Present)
+- Built REST APIs with Node.js and Express
+- Worked with MongoDB and Firebase
+
+SKILLS:
+JavaScript, Node.js, Express, MongoDB, Firebase`,
+                        job_description: "We are looking for a senior software engineer with 5+ years of experience in JavaScript, Node.js, and modern web technologies. Experience with Express framework and databases required. Knowledge of Firebase is a plus."
+                    })
+                });
+                
+                const data = await response.json();
+                resultDiv.textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultDiv.textContent = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
