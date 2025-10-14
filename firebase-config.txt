@@ -1,0 +1,11 @@
+{
+  "projectId": "jobly-3fcc0",
+  "appId": "1:714194241715:web:ef1eadf9f3fbc39f54c8c6",
+  "storageBucket": "jobly-3fcc0.firebasestorage.app",
+  "apiKey": "AIzaSyC-mgX7XFc_UU9-QoUJ9mUyLoFX0Hv4oi4",
+  "authDomain": "jobly-3fcc0.firebaseapp.com",
+  "messagingSenderId": "714194241715",
+  "measurementId": "G-545Z5993T9",
+  "projectNumber": "714194241715",
+  "version": "2"
+}

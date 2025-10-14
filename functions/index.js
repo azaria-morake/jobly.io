@@ -4,7 +4,7 @@
  * Description:
  *  Accepts a resume + job description, sends them through an adversarial
  *  Generator-Discriminator loop using Gemini API, and stores results in Firestore.
- *  Additionally, outputs the final optimized resume in Markdown format.
+ *  Additionally, outputs the final optimized resume in HTML format.
  */
 
 require("dotenv").config();
@@ -48,22 +48,58 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
 }
 
 // ───────────────────────────────
-//  Markdown Cleanup Utility
+//  HTML Cleanup Utility
 // ───────────────────────────────
-function cleanMarkdownOutput(text) {
+function cleanHtmlOutput(text) {
   if (!text) return "";
 
-  // Remove Gemini intros like "Here's your optimized resume..." and up to the first '---'
-  text = text.replace(/^.*?---\s*\n/, "");
+  // Remove any introductory text before the HTML content
+  text = text.replace(/^.*?(?=<!DOCTYPE|<html|<div|<section|<article)/is, "");
+
+  // Remove any trailing text after closing tags
+  text = text.replace(/(<\/(?:html|div|section|article)>).*$/is, "$1");
 
   // Replace literal '\n' sequences with actual line breaks
   text = text.replace(/\\n/g, "\n");
 
-  // Normalize excessive spacing (3+ newlines → 2)
-  text = text.replace(/\n{3,}/g, "\n\n");
-
   // Trim leading/trailing whitespace
-  return text.trim();
+  text = text.trim();
+
+  // Ensure we have valid HTML wrapper if missing
+  if (!text.startsWith("<!DOCTYPE") && !text.startsWith("<html")) {
+    text = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 { color: #2c3e50; font-size: 2em; margin-top: 0; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+    h2 { color: #34495e; font-size: 1.5em; margin-top: 30px; border-bottom: 2px solid #95a5a6; padding-bottom: 8px; }
+    h3 { color: #555; font-size: 1.2em; margin-top: 20px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    .section { margin-bottom: 30px; }
+    .job-title { font-weight: bold; color: #2c3e50; }
+    .company { font-style: italic; color: #7f8c8d; }
+    .date { color: #95a5a6; font-size: 0.9em; }
+    strong { color: #2c3e50; }
+  </style>
+</head>
+<body>
+${text}
+</body>
+</html>`;
+  }
+
+  return text;
 }
 
 // ───────────────────────────────
@@ -73,12 +109,18 @@ const GENERATOR_SYSTEM_INSTRUCTION = `
 You are a world-class resume optimizer.
 Optimize the resume so it perfectly fits the job description.
 
-Return your answer in **Markdown format** with the following structure:
-## Summary
-## Key Skills
-## Experience
-## Education
-## Recommendations
+Return your answer in **valid HTML format** with proper structure.
+Use semantic HTML tags (h1, h2, h3, ul, li, p, strong, em).
+Include these sections:
+- Summary
+- Key Skills
+- Experience
+- Education
+- Recommendations
+
+Ensure the HTML is clean, well-formatted, and ready to render in a WebView.
+Do NOT include DOCTYPE, html, head, or body tags - just the content sections.
+Use h2 for main section headers, h3 for job titles, and proper lists for skills and bullet points.
 `;
 
 const DISCRIMINATOR_SYSTEM_INSTRUCTION = (jobDescription) =>
@@ -158,26 +200,38 @@ async function callGeminiApi(systemInstruction, userQuery, structureSchema = nul
 // ───────────────────────────────
 async function runAdversarialOptimization(resumeText, jobDescription) {
   if (!GEMINI_API_KEY) {
-    const mockMarkdown = `
-## Summary
-Experienced developer ready to contribute to projects involving React, Node.js, and Firebase.
+    const mockHtml = `
+<div class="section">
+  <h2>Summary</h2>
+  <p>Experienced developer ready to contribute to projects involving React, Node.js, and Firebase.</p>
+</div>
 
-## Key Skills
-- React, Node.js, Firebase
-- API integration, Cloud Functions, AI tools
+<div class="section">
+  <h2>Key Skills</h2>
+  <ul>
+    <li>React, Node.js, Firebase</li>
+    <li>API integration, Cloud Functions, AI tools</li>
+  </ul>
+</div>
 
-## Experience
-- Built multiple full-stack apps integrating Firebase and AI services.
+<div class="section">
+  <h2>Experience</h2>
+  <p>Built multiple full-stack apps integrating Firebase and AI services.</p>
+</div>
 
-## Education
-- BSc in Computer Science or equivalent.
+<div class="section">
+  <h2>Education</h2>
+  <p>BSc in Computer Science or equivalent.</p>
+</div>
 
-## Recommendations
-Tailor the summary for impact. Highlight achievements relevant to backend logic and AI integration.
+<div class="section">
+  <h2>Recommendations</h2>
+  <p>Tailor the summary for impact. Highlight achievements relevant to backend logic and AI integration.</p>
+</div>
 `;
     return {
       success: true,
-      finalResume: mockMarkdown,
+      finalResume: mockHtml,
       feedbackHistory: [{ iteration: 0, status: "MOCK", message: "Gemini API key not set — fallback used." }],
       finalStatus: "MOCKED",
     };
@@ -256,14 +310,14 @@ exports.optimizeResume = functions.https.onRequest(async (req, res) => {
   try {
     const result = await runAdversarialOptimization(resume, job_description);
 
-    // 🧹 Clean Gemini markdown output before saving
-    const cleanedMarkdown = cleanMarkdownOutput(result.finalResume);
+    // 🧹 Clean HTML output before saving
+    const cleanedHtml = cleanHtmlOutput(result.finalResume);
 
     const appRef = db.collection("users").doc(uid).collection("applications").doc();
     await appRef.set({
       jobDescription: job_description,
       originalResume: resume,
-      finalResume: cleanedMarkdown,
+      finalResume: cleanedHtml,
       feedbackHistory: result.feedbackHistory,
       finalStatus: result.finalStatus || "UNKNOWN",
       createdAt: FieldValue.serverTimestamp(),
@@ -274,7 +328,7 @@ exports.optimizeResume = functions.https.onRequest(async (req, res) => {
       success: true,
       applicationId: appRef.id,
       finalStatus: result.finalStatus,
-      markdown_output: cleanedMarkdown,
+      html_output: cleanedHtml,
       feedbackHistory: result.feedbackHistory,
     });
   } catch (err) {
